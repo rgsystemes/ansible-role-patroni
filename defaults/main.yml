@@ -26,7 +26,7 @@ sysctl_conf:
 
 # Per-release package versions — empty string means "latest available"
 _haproxy_versions:
-  trixie: "3.0.11-1+deb13u3"
+  trixie: "3.0.11-1+deb13u5"
 
 _keepalived_versions:
   trixie: "1:2.3.3-1"

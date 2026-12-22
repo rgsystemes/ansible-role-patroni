@@ -103,9 +103,14 @@ postgresql_restore_command: ""
 
 postgresql_apt_repository_keys: "https://www.postgresql.org/media/keys/ACCC4CF8.asc"
 postgresql_apt_keyring_path: "/etc/apt/keyrings/postgresql.asc"
+# Debian 11 packages were moved to the PostgreSQL archive
+postgresql_apt_repository_url: >-
+  {{ 'https://apt-archive.postgresql.org/pub/repos/apt/'
+     if ansible_facts['distribution_release'] == 'bullseye'
+     else 'https://apt.postgresql.org/pub/repos/apt/' }}
 postgresql_apt_repository: >-
   deb [signed-by={{ postgresql_apt_keyring_path }}]
-  https://apt.postgresql.org/pub/repos/apt/
+  {{ postgresql_apt_repository_url }}
   {{ ansible_facts['distribution_release'] }}-pgdg main
 postgresql_packages:
   - postgresql-{{ postgresql_version }}

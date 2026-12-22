@@ -5,13 +5,6 @@
   gather_facts: true
 
   tasks:
-    - name: Use the Debian archive for Debian 11 (end of life)
-      ansible.builtin.replace:
-        path: /etc/apt/sources.list
-        regexp: 'http://deb\.debian\.org'
-        replace: 'http://archive.debian.org'
-      when: ansible_facts['distribution_release'] == 'bullseye'
-
     - name: Update apt cache
       ansible.builtin.apt:
         update_cache: true

@@ -26,23 +26,17 @@ sysctl_conf:
 
 # Per-release package versions — empty string means "latest available"
 _haproxy_versions:
-  bullseye: "2.2.9-2+deb11u7"
   trixie: "3.0.11-1+deb13u3"
 
 _keepalived_versions:
-  bullseye: "1:2.1.5-0.2+deb11u1"
   trixie: "1:2.3.3-1"
 
 _etcd_packages:
-  bullseye:
-    - "etcd-server=3.3.25+dfsg-6+b6"
-    - "etcd-client=3.3.25+dfsg-6+b6"
   trixie:
     - "etcd-server=3.5.16-4"
     - "etcd-client=3.5.16-4"
 
 _pgbouncer_versions:
-  bullseye: "1.15.0-1+deb11u2"
   trixie: "1.24.1-1+deb13u2"
 
 # Etcd variables
@@ -103,14 +97,9 @@ postgresql_restore_command: ""
 
 postgresql_apt_repository_keys: "https://www.postgresql.org/media/keys/ACCC4CF8.asc"
 postgresql_apt_keyring_path: "/etc/apt/keyrings/postgresql.asc"
-# Debian 11 packages were moved to the PostgreSQL archive
-postgresql_apt_repository_url: >-
-  {{ 'https://apt-archive.postgresql.org/pub/repos/apt/'
-     if ansible_facts['distribution_release'] == 'bullseye'
-     else 'https://apt.postgresql.org/pub/repos/apt/' }}
 postgresql_apt_repository: >-
   deb [signed-by={{ postgresql_apt_keyring_path }}]
-  {{ postgresql_apt_repository_url }}
+  https://apt.postgresql.org/pub/repos/apt/
   {{ ansible_facts['distribution_release'] }}-pgdg main
 postgresql_packages:
   - postgresql-{{ postgresql_version }}

@@ -4,9 +4,6 @@ PyYAML
 requests>=2.25.1
 six>=1.7
 python-etcd>=0.4.3,<0.5
-{% if ansible_facts['distribution_release'] != 'trixie' %}
-pysyncobj>=0.3.8
-{% endif %}
 etcd3gw
 python-consul>=0.7.1
 click>=4.1

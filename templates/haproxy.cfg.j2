@@ -22,9 +22,6 @@ defaults
 listen stats
     mode http
     bind {{ ansible_facts['default_ipv4']['address'] }}:{{ haproxy_listen_port.stats }}
-{% if ansible_facts['distribution_release'] != 'trixie' %}
-    option http-use-htx
-{% endif %}
     http-request use-service prometheus-exporter if { path /metrics }
     stats enable
     stats uri /
@@ -37,12 +34,8 @@ listen master
 {% endif %}
     maxconn {{ haproxy_maxconn.master }}
     option tcplog
-{% if ansible_facts['distribution_release'] == 'trixie' %}
     option httpchk
     http-check send meth OPTIONS uri /master
-{% else %}
-    option httpchk OPTIONS /master
-{% endif %}
     http-check expect status 200
     default-server inter 3s fastinter 1s fall 3 rise 4 on-marked-down shutdown-sessions
 {% if pgbouncer_install | bool %}
@@ -64,12 +57,8 @@ listen replicas
 {% endif %}
     maxconn {{ haproxy_maxconn.replica }}
     option tcplog
-{% if ansible_facts['distribution_release'] == 'trixie' %}
     option httpchk
     http-check send meth OPTIONS uri /replica
-{% else %}
-    option httpchk OPTIONS /replica
-{% endif %}
     balance roundrobin
     http-check expect status 200
     default-server inter 3s fastinter 1s fall 3 rise 2 on-marked-down shutdown-sessions
@@ -92,12 +81,8 @@ listen replicas_sync
 {% endif %}
     maxconn {{ haproxy_maxconn.replica }}
     option tcplog
-{% if ansible_facts['distribution_release'] == 'trixie' %}
     option httpchk
     http-check send meth OPTIONS uri /sync
-{% else %}
-    option httpchk OPTIONS /sync
-{% endif %}
     balance roundrobin
     http-check expect status 200
     default-server inter 3s fastinter 1s fall 3 rise 2 on-marked-down shutdown-sessions
@@ -120,12 +105,8 @@ listen replicas_async
 {% endif %}
     maxconn {{ haproxy_maxconn.replica }}
     option tcplog
-{% if ansible_facts['distribution_release'] == 'trixie' %}
     option httpchk
     http-check send meth OPTIONS uri /async
-{% else %}
-    option httpchk OPTIONS /async
-{% endif %}
     balance roundrobin
     http-check expect status 200
     default-server inter 3s fastinter 1s fall 3 rise 2 on-marked-down shutdown-sessions

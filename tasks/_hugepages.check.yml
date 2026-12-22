@@ -1,0 +1,21 @@
+---
+# With huge_pages = try, PostgreSQL silently falls back to 4 kB pages
+- name: Huge pages | Check that PostgreSQL uses huge pages
+  when: hugepages_set | bool
+  tags: ['hugepages', 'patroni']
+  block:
+    - name: Huge pages | Read huge pages in use (Total - Free + Rsvd)
+      ansible.builtin.command: >-
+        awk '/^HugePages_Total:/ {t=$2} /^HugePages_Free:/ {f=$2} /^HugePages_Rsvd:/ {r=$2}
+        END {print t-f+r}' /proc/meminfo
+      register: hugepages_used
+      changed_when: false
+      check_mode: false
+
+    - name: Huge pages | Warn if PostgreSQL does not use huge pages
+      ansible.builtin.debug:
+        msg: >-
+          WARNING: PostgreSQL does not use huge pages on {{ inventory_hostname }}
+          ({{ hugepages_used.stdout }} used, {{ hugepages_count }} expected to be reserved).
+          Convert this node following the "Huge pages" section of the README.
+      when: hugepages_used.stdout | int < (hugepages_count | int * 0.5)

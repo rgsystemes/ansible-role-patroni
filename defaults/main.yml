@@ -138,7 +138,7 @@ postgresql_parameters:
   - {option: "effective_io_concurrency", value: "2"}  # Set 200 for SSD storage
   - {option: "hot_standby", value: "true"}
   - {option: "hot_standby_feedback", value: "true"}
-  - {option: "huge_pages", value: "try"}
+  - {option: "huge_pages", value: "try"}  # Set "on" once every node is converted
   - {option: "idle_in_transaction_session_timeout", value: "10min"}
   - {option: "jit", value: "false"}
   - {option: "logging_collector", value: "true"}
@@ -195,6 +195,17 @@ swap_file_size_mb: '8192'
 
 # THP variables
 disable_thp: true
+
+# Huge pages variables
+# Without huge pages, each backend builds its own 4 kB page tables for shared_buffers and RAM usage keeps growing
+hugepages_set: true
+hugepages_sysctl_file: /etc/sysctl.d/40-hugepages.conf
+# Number of 2 MB pages: shared_buffers + 6% + 256 MB for the rest of the shared memory (locks, WAL buffers...)
+hugepages_shared_buffers: >-
+  {{ postgresql_parameters | selectattr('option', 'equalto', 'shared_buffers')
+     | map(attribute='value') | list | last | default('128MB') }}
+hugepages_count: >-
+  {{ (((hugepages_shared_buffers | human_to_bytes) / 1048576 * 1.06 + 256) / 2) | round(0, 'ceil') | int }}
 
 # PAM variables
 set_limits: true

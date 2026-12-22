@@ -36,3 +36,27 @@ List of TCP ports open for the database cluster :
 * **HAProxy synchronous replicas only :** 5002
 * **HAProxy asynchronous replicas only :** 5003
 * **HAProxy statistics :** 7000
+
+### Huge pages
+
+Without huge pages, every PostgreSQL backend builds its own page tables (4 kB pages) for the part of `shared_buffers` it reads. With many connections, `PageTables` grows until the RAM is saturated. The role therefore reserves 2 MB huge pages (`vm.nr_hugepages`) for PostgreSQL.
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `hugepages_set` | `true` | Reserve huge pages |
+| `hugepages_count` | computed from `shared_buffers` (+ 6 % + 256 MB) | Number of 2 MB pages. Override it if `shared_buffers` in the Patroni dynamic configuration differs from `postgresql_parameters` |
+| `hugepages_sysctl_file` | `/etc/sysctl.d/40-hugepages.conf` | Persistent configuration |
+
+* **PostgreSQL stopped (new node):** pages are reserved before Patroni starts. The role fails if the kernel cannot provide all of them ;
+* **PostgreSQL running (existing node):** only the sysctl file is written, and a warning is displayed until the node is converted.
+
+To convert an existing cluster, process the replicas one by one, then switch over and convert the former leader. **Never reserve huge pages on the running leader**: `shared_buffers` would be held twice in RAM.
+
+1. Check with `patronictl list` that the node is not the leader. If it is a `Sync Standby`, set `nosync: true` in the `tags` of `/etc/patroni/patroni.yml`, run `systemctl reload patroni` and wait for it to become `Replica` ;
+2. `sysctl -p /etc/sysctl.d/40-hugepages.conf`, then check `HugePages_Total` in `/proc/meminfo` (`sysctl` reports no error on a partial reservation) ;
+3. Check that `Committed_AS` is lower than `CommitLimit` in `/proc/meminfo` ;
+4. `patronictl restart <cluster> <node>` ;
+5. Check that `HugePages_Total - HugePages_Free + HugePages_Rsvd` matches the PostgreSQL shared memory. A value close to 0 means a silent fallback to 4 kB pages ;
+6. Set `nosync` back to `false` and reload Patroni.
+
+Once every node is converted, `huge_pages` can be set to `on` with `patronictl edit-config` (applied at the next restart): PostgreSQL then refuses to start instead of falling back to 4 kB pages.

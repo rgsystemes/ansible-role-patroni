@@ -1,0 +1,69 @@
+---
+# Reserving huge pages while PostgreSQL runs on 4 kB pages would hold shared_buffers twice
+# in RAM and may saturate the node: the live reservation is only done when PostgreSQL is stopped.
+- name: Huge pages | Reserve huge pages for PostgreSQL shared memory
+  when: hugepages_set | bool
+  tags: ['hugepages', 'patroni']
+  block:
+    - name: Huge pages | Persist vm.nr_hugepages (applied at boot)
+      ansible.builtin.copy:
+        dest: "{{ hugepages_sysctl_file }}"
+        content: |
+          # Managed by Ansible
+          vm.nr_hugepages = {{ hugepages_count }}
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Huge pages | Check if PostgreSQL is running
+      become: true
+      become_user: postgres
+      ansible.builtin.command: "{{ postgresql_bin_dir }}/pg_ctl status -D {{ postgresql_data_dir }}"
+      register: hugepages_pg_status
+      changed_when: false
+      check_mode: false
+      # 0: running, 3: stopped, 4: data directory missing or not initialized
+      failed_when: hugepages_pg_status.rc not in [0, 3, 4]
+
+    - name: Huge pages | Read current reservation
+      ansible.builtin.command: awk '/^HugePages_Total:/ {print $2}' /proc/meminfo
+      register: hugepages_current
+      changed_when: false
+      check_mode: false
+
+    - name: Huge pages | Apply reservation (PostgreSQL is stopped)
+      when:
+        - hugepages_pg_status.rc != 0
+        - hugepages_current.stdout | int != hugepages_count | int
+        - not ansible_check_mode
+      block:
+        - name: Huge pages | Apply vm.nr_hugepages
+          ansible.builtin.command: "sysctl -p {{ hugepages_sysctl_file }}"
+          changed_when: true
+
+        # sysctl reports no error when the kernel only gets part of the pages
+        - name: Huge pages | Read obtained reservation
+          ansible.builtin.command: awk '/^HugePages_Total:/ {print $2}' /proc/meminfo
+          register: hugepages_obtained
+          changed_when: false
+
+        - name: Huge pages | Free page cache, compact memory and retry
+          ansible.builtin.shell: |
+            set -e
+            sync
+            echo 1 > /proc/sys/vm/drop_caches
+            echo 1 > /proc/sys/vm/compact_memory
+            sysctl -p {{ hugepages_sysctl_file }} > /dev/null
+            awk '/^HugePages_Total:/ {print $2}' /proc/meminfo
+          register: hugepages_retry
+          changed_when: true
+          when: hugepages_obtained.stdout | int < hugepages_count | int
+
+        - name: Huge pages | Fail if the reservation is incomplete
+          ansible.builtin.fail:
+            msg: >-
+              Only {{ hugepages_retry.stdout }} huge pages out of {{ hugepages_count }} could be reserved
+              (fragmented or insufficient memory). Reboot the node or lower hugepages_count.
+          when:
+            - hugepages_retry is not skipped
+            - hugepages_retry.stdout | int < hugepages_count | int

@@ -5,6 +5,14 @@
   when: hugepages_set | bool
   tags: ['hugepages', 'patroni']
   block:
+    # vm.nr_hugepages counts pages of this size (2 MB by default on x86_64, 1 GB with default_hugepagesz=1G)
+    - name: Huge pages | Read default huge page size (kB)
+      ansible.builtin.command: awk '/^Hugepagesize:/ {print $2}' /proc/meminfo
+      register: hugepages_size
+      changed_when: false
+      check_mode: false
+      failed_when: hugepages_size.rc != 0 or hugepages_size.stdout | int <= 0
+
     - name: Huge pages | Persist vm.nr_hugepages (applied at boot)
       ansible.builtin.copy:
         dest: "{{ hugepages_sysctl_file }}"

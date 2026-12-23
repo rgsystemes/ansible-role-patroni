@@ -194,12 +194,19 @@ disable_thp: true
 # Without huge pages, each backend builds its own 4 kB page tables for shared_buffers and RAM usage keeps growing
 hugepages_set: true
 hugepages_sysctl_file: /etc/sysctl.d/40-hugepages.conf
-# Number of 2 MB pages: shared_buffers + 6% + 256 MB for the rest of the shared memory (locks, WAL buffers...)
 hugepages_shared_buffers: >-
   {{ postgresql_parameters | selectattr('option', 'equalto', 'shared_buffers')
      | map(attribute='value') | list | last | default('128MB') }}
+# PostgreSQL reads a value without unit as a number of 8 kB blocks, and Ansible only knows kB as KB
+hugepages_shared_buffers_bytes: >-
+  {{ (hugepages_shared_buffers | string | trim | int * 8192)
+     if hugepages_shared_buffers | string | trim is match('^[0-9]+$')
+     else (hugepages_shared_buffers | replace('kB', 'KB') | human_to_bytes) }}
+# Number of pages: shared_buffers + 6% + 256 MB for the rest of the shared memory (locks, WAL buffers...),
+# divided by the default huge page size of the kernel (hugepages_size is read by tasks/_hugepages.yml)
 hugepages_count: >-
-  {{ (((hugepages_shared_buffers | human_to_bytes) / 1048576 * 1.06 + 256) / 2) | round(0, 'ceil') | int }}
+  {{ ((hugepages_shared_buffers_bytes | int / 1024 * 1.06 + 256 * 1024) / (hugepages_size.stdout | int))
+     | round(0, 'ceil') | int }}
 
 # PAM variables
 set_limits: true

@@ -26,7 +26,7 @@ sysctl_conf:
 
 # Per-release package versions — empty string means "latest available"
 _haproxy_versions:
-  trixie: "3.0.11-1+deb13u5"
+  trixie: "3.0.11-1+deb13u*"  # Debian removes the previous security revision from its repositories
 
 _keepalived_versions:
   trixie: "1:2.3.3-1"
@@ -194,19 +194,25 @@ disable_thp: true
 # Without huge pages, each backend builds its own 4 kB page tables for shared_buffers and RAM usage keeps growing
 hugepages_set: true
 hugepages_sysctl_file: /etc/sysctl.d/40-hugepages.conf
-hugepages_shared_buffers: >-
-  {{ postgresql_parameters | selectattr('option', 'equalto', 'shared_buffers')
-     | map(attribute='value') | list | last | default('128MB') }}
+hugepages_pg_parameters: "{{ postgresql_parameters | items2dict(key_name='option', value_name='value') }}"
+hugepages_shared_buffers: "{{ hugepages_pg_parameters['shared_buffers'] | default('128MB') }}"
 # PostgreSQL reads a value without unit as a number of 8 kB blocks, and Ansible only knows kB as KB
 hugepages_shared_buffers_bytes: >-
   {{ (hugepages_shared_buffers | string | trim | int * 8192)
      if hugepages_shared_buffers | string | trim is match('^[0-9]+$')
      else (hugepages_shared_buffers | replace('kB', 'KB') | human_to_bytes) }}
-# Number of pages: shared_buffers + 6% + 256 MB for the rest of the shared memory (locks, WAL buffers...),
-# divided by the default huge page size of the kernel (hugepages_size is read by tasks/_hugepages.yml)
+# Shared memory that grows with the connections: lock table (about 413 bytes measured per lock, rounded up to 450)
+# and per-connection structures (about 25 kB measured, rounded up to 32 kB)
+hugepages_connections_bytes: >-
+  {{ ((hugepages_pg_parameters['max_connections'] | default(100) | int)
+      + (hugepages_pg_parameters['max_prepared_transactions'] | default(0) | int))
+     * ((hugepages_pg_parameters['max_locks_per_transaction'] | default(64) | int) * 450 + 32768) }}
+# Number of pages: shared_buffers + 6% + connections and locks + 256 MB for the rest of the shared memory
+# (WAL buffers, extensions...), divided by the default huge page size of the kernel
+# (hugepages_size is read by tasks/_hugepages.yml)
 hugepages_count: >-
-  {{ ((hugepages_shared_buffers_bytes | int / 1024 * 1.06 + 256 * 1024) / (hugepages_size.stdout | int))
-     | round(0, 'ceil') | int }}
+  {{ (((hugepages_shared_buffers_bytes | int * 1.06 + hugepages_connections_bytes | int) / 1024 + 256 * 1024)
+      / (hugepages_size.stdout | int)) | round(0, 'ceil') | int }}
 
 # PAM variables
 set_limits: true

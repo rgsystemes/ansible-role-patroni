@@ -44,11 +44,11 @@ Without huge pages, every PostgreSQL backend builds its own page tables (4 kB pa
 | Variable | Default | Description |
 | --- | --- | --- |
 | `hugepages_set` | `true` | Reserve huge pages |
-| `hugepages_count` | computed from `shared_buffers` (+ 6 % + 256 MB) | Number of pages, in the default huge page size of the kernel (`Hugepagesize` in `/proc/meminfo`). Override it if `shared_buffers` in the Patroni dynamic configuration differs from `postgresql_parameters` |
+| `hugepages_count` | computed from `shared_buffers` (+ 6 % + 256 MB) and from the lock table (`max_connections`, `max_prepared_transactions`, `max_locks_per_transaction`) | Number of pages, in the default huge page size of the kernel (`Hugepagesize` in `/proc/meminfo`). Override it if one of these parameters differs in the Patroni dynamic configuration from `postgresql_parameters`, or if an extension needs a lot of shared memory |
 | `hugepages_sysctl_file` | `/etc/sysctl.d/40-hugepages.conf` | Persistent configuration |
 
-* **PostgreSQL stopped (new node):** pages are reserved before Patroni starts. The role fails if the kernel cannot provide all of them ;
-* **PostgreSQL running (existing node):** only the sysctl file is written, and a warning is displayed until the node is converted.
+* **Patroni and PostgreSQL stopped (new node):** pages are reserved before Patroni starts. The role fails if the kernel cannot provide all of them ;
+* **Patroni or PostgreSQL running (existing node):** only the sysctl file is written, because Patroni may restart PostgreSQL at any time. A warning is displayed while PostgreSQL runs without huge pages.
 
 To convert an existing cluster, process the replicas one by one, then switch over and convert the former leader. **Never reserve huge pages while PostgreSQL is running**, on the leader or on a replica: `shared_buffers` would be held twice in RAM.
 

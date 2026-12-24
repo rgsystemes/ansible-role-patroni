@@ -1,6 +1,7 @@
 ---
 # Reserving huge pages while PostgreSQL runs on 4 kB pages would hold shared_buffers twice
-# in RAM and may saturate the node: the live reservation is only done when PostgreSQL is stopped.
+# in RAM and may saturate the node: the live reservation is only done when PostgreSQL is stopped
+# and Patroni cannot start it again in the meantime.
 - name: Huge pages | Reserve huge pages for PostgreSQL shared memory
   when: hugepages_set | bool
   tags: ['hugepages', 'patroni']
@@ -23,6 +24,14 @@
         group: root
         mode: '0644'
 
+    # Checked before PostgreSQL: an active Patroni may restart it at any time (restart, crash recovery).
+    # A unit waiting for its automatic restart is "activating", a missing unit is "inactive".
+    - name: Huge pages | Read the state of the Patroni service
+      ansible.builtin.command: systemctl show patroni.service --property=ActiveState --property=Job
+      register: hugepages_patroni_state
+      changed_when: false
+      check_mode: false
+
     - name: Huge pages | Check if PostgreSQL is running
       become: true
       become_user: postgres
@@ -39,8 +48,11 @@
       changed_when: false
       check_mode: false
 
-    - name: Huge pages | Apply reservation (PostgreSQL is stopped)
+    - name: Huge pages | Apply reservation (Patroni and PostgreSQL are stopped)
       when:
+        - hugepages_patroni_state.stdout is search('^ActiveState=(inactive|failed)$', multiline=true)
+        # No start or restart job queued in systemd
+        - hugepages_patroni_state.stdout is not search('^Job=[1-9]', multiline=true)
         - hugepages_pg_status.rc != 0
         - hugepages_current.stdout | int != hugepages_count | int
         - not ansible_check_mode

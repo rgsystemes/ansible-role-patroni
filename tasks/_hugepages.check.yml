@@ -1,0 +1,42 @@
+---
+# With huge_pages = try, PostgreSQL silently falls back to 4 kB pages
+- name: Huge pages | Check that PostgreSQL uses huge pages
+  when: hugepages_set | bool
+  tags: ['hugepages', 'patroni']
+  block:
+    - name: Huge pages | Get the PID of the postmaster
+      become: true
+      become_user: postgres
+      ansible.builtin.command: "{{ postgresql_bin_dir }}/pg_ctl status -D {{ postgresql_data_dir }}"
+      environment:
+        LC_ALL: C
+      register: hugepages_postmaster
+      changed_when: false
+      check_mode: false
+      # 0: running, 3: stopped, 4: data directory missing or not initialized
+      failed_when: hugepages_postmaster.rc not in [0, 3, 4]
+
+    # The "ht" flag marks the mappings backed by huge pages. /proc/meminfo is host-wide and
+    # would also count the pages used by other applications.
+    - name: Huge pages | Count the huge page mappings of the postmaster
+      ansible.builtin.command:
+        argv:
+          - grep
+          - -cE
+          - '^VmFlags:.* ht( |$)'
+          - "/proc/{{ hugepages_postmaster.stdout | regex_search('PID: ([0-9]+)', '\\1') | first }}/smaps"
+      register: hugepages_mappings
+      changed_when: false
+      check_mode: false
+      # 1: no match
+      failed_when: hugepages_mappings.rc not in [0, 1]
+      when: hugepages_postmaster.rc == 0
+
+    - name: Huge pages | Warn if PostgreSQL does not use huge pages
+      ansible.builtin.debug:
+        msg: >-
+          WARNING: PostgreSQL does not use huge pages on {{ inventory_hostname }}.
+          Convert this node following the "Huge pages" section of the README.
+      when:
+        - hugepages_postmaster.rc == 0
+        - hugepages_mappings.stdout | int == 0

@@ -86,6 +86,10 @@
       ansible.builtin.include_tasks: _postgresql.preconfig.yml
       tags: postgresql
 
+    - name: Huge pages | Reserve huge pages
+      ansible.builtin.include_tasks: _hugepages.yml
+      tags: hugepages
+
     - name: Patroni | Install Patroni
       ansible.builtin.include_tasks: _patroni.yml
       tags: patroni
@@ -93,6 +97,10 @@
     - name: Patroni | Start Patroni
       ansible.builtin.include_tasks: _patroni.start.yml
       tags: patroni
+
+    - name: Huge pages | Check huge pages usage
+      ansible.builtin.include_tasks: _hugepages.check.yml
+      tags: hugepages
 
     - name: PGBouncer | Configure PGBouncer
       ansible.builtin.include_tasks: _pgbouncer.config.yml

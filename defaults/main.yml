@@ -26,23 +26,17 @@ sysctl_conf:
 
 # Per-release package versions — empty string means "latest available"
 _haproxy_versions:
-  bullseye: "2.2.9-2+deb11u7"
-  trixie: "3.0.11-1+deb13u3"
+  trixie: "3.0.11-1+deb13u*"  # Debian removes the previous security revision from its repositories
 
 _keepalived_versions:
-  bullseye: "1:2.1.5-0.2+deb11u1"
   trixie: "1:2.3.3-1"
 
 _etcd_packages:
-  bullseye:
-    - "etcd-server=3.3.25+dfsg-6+b6"
-    - "etcd-client=3.3.25+dfsg-6+b6"
   trixie:
     - "etcd-server=3.5.16-4"
     - "etcd-client=3.5.16-4"
 
 _pgbouncer_versions:
-  bullseye: "1.15.0-1+deb11u2"
   trixie: "1.24.1-1+deb13u2"
 
 # Etcd variables
@@ -138,7 +132,7 @@ postgresql_parameters:
   - {option: "effective_io_concurrency", value: "2"}  # Set 200 for SSD storage
   - {option: "hot_standby", value: "true"}
   - {option: "hot_standby_feedback", value: "true"}
-  - {option: "huge_pages", value: "try"}
+  - {option: "huge_pages", value: "try"}  # Set "on" once every node is converted
   - {option: "idle_in_transaction_session_timeout", value: "10min"}
   - {option: "jit", value: "false"}
   - {option: "logging_collector", value: "true"}
@@ -195,6 +189,30 @@ swap_file_size_mb: '8192'
 
 # THP variables
 disable_thp: true
+
+# Huge pages variables
+# Without huge pages, each backend builds its own 4 kB page tables for shared_buffers and RAM usage keeps growing
+hugepages_set: true
+hugepages_sysctl_file: /etc/sysctl.d/40-hugepages.conf
+hugepages_pg_parameters: "{{ postgresql_parameters | items2dict(key_name='option', value_name='value') }}"
+hugepages_shared_buffers: "{{ hugepages_pg_parameters['shared_buffers'] | default('128MB') }}"
+# PostgreSQL reads a value without unit as a number of 8 kB blocks, and Ansible only knows kB as KB
+hugepages_shared_buffers_bytes: >-
+  {{ (hugepages_shared_buffers | string | trim | int * 8192)
+     if hugepages_shared_buffers | string | trim is match('^[0-9]+$')
+     else (hugepages_shared_buffers | replace('kB', 'KB') | human_to_bytes) }}
+# Shared memory that grows with the connections: lock table (about 413 bytes measured per lock, rounded up to 450)
+# and per-connection structures (about 25 kB measured, rounded up to 32 kB)
+hugepages_connections_bytes: >-
+  {{ ((hugepages_pg_parameters['max_connections'] | default(100) | int)
+      + (hugepages_pg_parameters['max_prepared_transactions'] | default(0) | int))
+     * ((hugepages_pg_parameters['max_locks_per_transaction'] | default(64) | int) * 450 + 32768) }}
+# Number of pages: shared_buffers + 6% + connections and locks + 256 MB for the rest of the shared memory
+# (WAL buffers, extensions...), divided by the default huge page size of the kernel
+# (hugepages_size is read by tasks/_hugepages.yml)
+hugepages_count: >-
+  {{ (((hugepages_shared_buffers_bytes | int * 1.06 + hugepages_connections_bytes | int) / 1024 + 256 * 1024)
+      / (hugepages_size.stdout | int)) | round(0, 'ceil') | int }}
 
 # PAM variables
 set_limits: true
